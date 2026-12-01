@@ -189,6 +189,7 @@ def page(fname, title, short, h1, lead, calc_html, calc_js, article_html, faqs, 
 <footer><div class="wrap foot"><span>© 2026 InCost · hello@incost.app</span>
 <nav><a href="./">Home</a><a href="./#tools">Calculators</a><a href="terms.html">Terms</a><a href="privacy.html">Privacy</a></nav></div></footer>
 <script>(function(){{{COMMON_JS}{calc_js}}})();</script>
+<script src="dl-help.js" defer></script>
 </body>
 </html>
 '''

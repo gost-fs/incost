@@ -236,5 +236,6 @@ function sy(){var h=document.documentElement.scrollHeight;if(h)my=Math.max(my,Ma
 addEventListener("scroll",sy,{passive:true});sy();
 function end(){if(st){vis+=Date.now()-st;st=0}if(done)return;done=1;b({e:1,p:p,t:Math.round(vis/1000),y:my})}
 document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"){st=Date.now()}else end()});addEventListener("pagehide",end)})();</script>
+<script src="dl-help.js" defer></script>
 </body>
 </html>
