@@ -2,7 +2,7 @@
    Why: 7 of 10 people who downloaded never started InCost (Nov 2026). The usual trap: double-clicking
    InCost.exe inside the ZIP — Windows then copies only the .exe, without resources.neu, and nothing starts.
    The download itself is not blocked or delayed. Phones are skipped (the site offers an email link there).
-   Language: the one chosen on the site (localStorage "incost-lang"), else the browser's, else English. */
+   Language: the one chosen on the site (localStorage "incost-lang"), else the page's own (home/features, where it may follow the country), else the browser's, else English. */
 (function () {
   var T = {
     en: { h: 'Almost there — 3 steps to start InCost', s1: 'Open the downloaded <b>InCost-win.zip</b> and click <b>Extract all</b>.', s1n: 'Don’t start InCost.exe from inside the ZIP — it won’t open there.', s2: 'Open the extracted <b>InCost</b> folder and run <b>InCost.exe</b>.', s3: 'If Windows shows a blue window “Windows protected your PC”: <b>More info</b> → <b>Run anyway</b>.', s3n: 'InCost is new and not code-signed yet. No installer, no admin rights.', dl: 'Can’t find the file? Press <b>Ctrl+J</b> to open your downloads.', ok: 'Got it', x: 'Extract all', more: 'More info', run: 'Run anyway' },
@@ -14,6 +14,8 @@
   function lang() {
     var l = '';
     try { l = localStorage.getItem('incost-lang') || '' } catch (e) { }
+    // pages with a language switch (home, features) may pick the language by the visitor's country without saving it — follow the page
+    if (!T[l] && document.getElementById('lang')) l = (document.documentElement.lang || '').slice(0, 2).toLowerCase();
     if (!T[l]) l = ((navigator.language || '') + '').slice(0, 2).toLowerCase();
     return T[l] ? l : 'en';
   }
