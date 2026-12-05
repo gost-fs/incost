@@ -128,9 +128,49 @@ for r in R:
     ck(f'{r[0]} kg/m', abs(num(r[5]) - A * 7.85e-3) < 6e-3, r); ck(f'{r[0]} lb/ft', abs(num(r[6]) - A * 7.85e-3 / 1.488164) < 6e-3, r)
     if r[0] in ANGM: ck(f'{r[0]} catalogue', abs(num(r[5]) - ANGM[r[0]]) / ANGM[r[0]] < 0.012, (r[5], ANGM[r[0]]))
 
+# ---- ISO 286: deviations written here from ISO 286-2 tables (µm; JS7…JS11 with odd IT are rounded down to even, so JS7 18–30 = ±10), IT grades from ISO 286-1, fits from ES − ei and EI − es
+s286 = open(os.path.join(ROOT, 'iso-286-fits-chart.html'), encoding='utf-8').read()
+def t286(tid):
+    t = re.search(r'<table id="' + tid + r'">(.*?)</table>', s286, re.S).group(1)
+    head = [html.unescape(re.sub('<[^>]+>', '', h)).strip() for h in re.findall(r'<th[^>]*>(.*?)</th>', t, re.S)]
+    out = {}
+    for tr in re.findall(r'<tr>(.*?)</tr>', t, re.S):
+        tds = re.findall(r'<td[^>]*>(.*?)</td>', tr, re.S)
+        if not tds: continue
+        key = html.unescape(re.sub('<[^>]+>', '', tds[0])).strip()
+        out[key] = {head[i]: html.unescape(tds[i]) for i in range(1, len(tds))}
+    return out
+def pv(t):  # "+21<br>0" -> (21, 0); "−7 … −20" handled separately
+    return tuple(float(x.replace('−', '-')) for x in re.split(r'<br>| … ', t))
+HO, SH, ITT, FT = t286('holes'), t286('shafts'), t286('it'), t286('fits')
+PUB_H = {('18–24', 'H6'): (13, 0), ('18–24', 'H7'): (21, 0), ('24–30', 'H8'): (33, 0), ('24–30', 'H9'): (52, 0), ('24–30', 'H11'): (130, 0),
+         ('18–24', 'G7'): (28, 7), ('24–30', 'K7'): (6, -15), ('24–30', 'N7'): (-7, -28), ('24–30', 'P7'): (-14, -35), ('24–30', 'JS7'): (10, -10),
+         ('up to 3', 'H7'): (10, 0), ('50–65', 'H7'): (30, 0), ('40–50', 'H7'): (25, 0), ('400–450', 'H7'): (63, 0)}
+PUB_S = {('24–30', 'c11'): (-110, -240), ('24–30', 'd9'): (-65, -117), ('24–30', 'e8'): (-40, -73), ('24–30', 'f7'): (-20, -41), ('24–30', 'g6'): (-7, -20),
+         ('24–30', 'h6'): (0, -13), ('24–30', 'h7'): (0, -21), ('24–30', 'h9'): (0, -52), ('24–30', 'h11'): (0, -130), ('24–30', 'js6'): (6.5, -6.5),
+         ('24–30', 'k6'): (15, 2), ('24–30', 'm6'): (21, 8), ('24–30', 'n6'): (28, 15), ('24–30', 'p6'): (35, 22), ('24–30', 'r6'): (41, 28), ('24–30', 's6'): (48, 35),
+         ('50–65', 'g6'): (-10, -29), ('50–65', 'k6'): (21, 2), ('50–65', 'p6'): (51, 32), ('50–65', 'r6'): (60, 41), ('50–65', 's6'): (72, 53), ('50–65', 'f7'): (-30, -60),
+         ('65–80', 'r6'): (62, 43), ('65–80', 's6'): (78, 59), ('up to 3', 'g6'): (-2, -8), ('up to 3', 'h6'): (0, -6), ('up to 3', 'k6'): (6, 0), ('up to 3', 'p6'): (12, 6),
+         ('up to 3', 'c11'): (-60, -120), ('400–450', 'h6'): (0, -40), ('400–450', 'g6'): (-20, -60), ('400–450', 'p6'): (108, 68)}
+for (r, c), v in PUB_H.items(): ck(f'ISO 286 hole {c} {r}', pv(HO[r][c]) == v, (HO.get(r, {}).get(c), v))
+for (r, c), v in PUB_S.items(): ck(f'ISO 286 shaft {c} {r}', pv(SH[r][c]) == v, (SH.get(r, {}).get(c), v))
+for r, row in {'18–24': [9, 13, 21, 33, 52, 84, 130], '315–355': [25, 36, 57, 89, 140, 230, 360]}.items():
+    ck(f'IT5–IT11 {r}', [float(ITT[r][f'IT{g}']) for g in range(5, 12)] == row, (ITT[r], row))
+# every fit cell = ES − ei … EI − es from the hole and shaft tables of the same page; and Ø25 examples
+nfit = 0
+for r, row in FT.items():
+    for fit, val in row.items():
+        h, sh = fit.split('/')
+        if val == '—': continue
+        a, b = pv(HO[r][h]), pv(SH[r][sh]); exp = (a[0] - b[1], a[1] - b[0]); nfit += 1
+        ck(f'fit {fit} {r}', pv(val) == exp, (val, exp))
+ck('fits checked', nfit >= 25 * 9 - 5, nfit)
+ck('Ø25 H7/g6 = +41 … +7', pv(FT['24–30']['H7/g6']) == (41, 7)); ck('Ø25 H7/k6 = +19 … −15', pv(FT['24–30']['H7/k6']) == (19, -15)); ck('Ø25 H7/p6 = −1 … −35', pv(FT['24–30']['H7/p6']) == (-1, -35))
+ck('ISO 286: 25 size ranges up to 500', len(HO) == 25 and 'up to 3' in HO and '450–500' in HO, list(HO)[:3])
+
 # ---- every page: title, canonical, one h1, JSON-LD parses, download link with source, no Cyrillic outside the GOST column
 import json
-for fn in ['metric-thread-chart.html', 'tap-drill-chart.html', 'clearance-hole-chart.html', 'sheet-metal-gauge-chart.html', 'iso-2768-tolerance-chart.html', 'ball-bearing-size-chart.html', 'steel-grade-equivalents.html', 'angle-steel-weight-chart.html']:
+for fn in ['metric-thread-chart.html', 'tap-drill-chart.html', 'clearance-hole-chart.html', 'sheet-metal-gauge-chart.html', 'iso-2768-tolerance-chart.html', 'ball-bearing-size-chart.html', 'steel-grade-equivalents.html', 'angle-steel-weight-chart.html', 'iso-286-fits-chart.html']:
     s = open(os.path.join(ROOT, fn), encoding='utf-8').read()
     ck(fn + ' canonical', f'href="https://incost.app/{fn}"' in s); ck(fn + ' h1', s.count('<h1>') == 1)
     j = re.search(r'<script type="application/ld\+json">(.*?)</script>', s, re.S); ck(fn + ' ld', bool(j) and isinstance(json.loads(j.group(1)), dict))
