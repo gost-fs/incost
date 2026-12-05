@@ -26,6 +26,7 @@ CSS += r'''
 .src{font-size:14px;color:var(--ink-2);border-left:3px solid var(--line);padding:4px 0 4px 12px;margin:14px 0}
 .mk{color:var(--bad);font-weight:700}
 main>h2.sec{font-size:26px;margin:40px 0 4px}
+#fits td:first-child,#holes td:first-child,#shafts td:first-child,#it td:first-child{white-space:nowrap}
 '''
 
 def f(v, d=2):
@@ -369,6 +370,67 @@ mass per metre = A [mm²] × 7850 kg/m³ × 10⁻⁶</div>
         body, faqs, 'Equal angle steel weight chart EN 10056-1: L20 to L150 — mass in kg/m, weight in lb/ft and cross-section area, with root and toe radii.',
         'Angle Steel Weight Chart — Equal Angles EN 10056-1, kg/m and lb/ft | InCost', 'chart-angle', art)
 
+# ---------------------------------------------------------------- 9. ISO 286 fits and tolerances
+def sg(v):
+    return '0' if v == 0 else (f'+{f(v, 1)}' if v > 0 else '−' + f(-v, 1))
+def rng286(a, b):
+    return f'up to {b}' if a == 0 else f'{a}–{b}'
+FITS = [('H11', 'c11', 'loose running'), ('H9', 'd9', 'free running'), ('H8', 'f7', 'close running'), ('H7', 'g6', 'sliding'),
+        ('H7', 'h6', 'locational clearance'), ('H7', 'k6', 'locational transition'), ('H7', 'n6', 'locational transition'),
+        ('H7', 'p6', 'locational interference'), ('H7', 's6', 'medium drive')]
+def p_iso286():
+    I = D['ISO286']; R = I['ranges']
+    H = {z['c']: z['v'] for z in I['holes']}; Sh = {z['c']: z['v'] for z in I['shafts']}
+    def fit(h, s, k):
+        a, b = H[h][k], Sh[s][k]
+        if not a or not b: return '—'
+        cmax, cmin = a[0] - b[1], a[1] - b[0]  # largest and smallest clearance: ES − ei, EI − es
+        return f'{sg(cmax)} … {sg(cmin)}'
+    fit_rows = [[f'<b>{rng286(*R[k])}</b>'] + [fit(h, s, k) for h, s, _ in FITS] for k in range(len(R))]
+    body = finder('Find a size, e.g. 25 or 50–65')
+    # a number finds the size range it belongs to (over a up to and including b), any other text filters as usual
+    body += ('<script>document.addEventListener("DOMContentLoaded",function(){var q=document.getElementById("q");if(!q)return;'
+             'q.addEventListener("input",function(){var v=q.value.trim().replace(",",".");if(!/^\\d+(\\.\\d+)?$/.test(v))return;var d=+v;'
+             '[].forEach.call(document.querySelectorAll(".tbl tbody tr"),function(tr){var t=tr.cells[0].textContent,m=t.match(/([\\d.]+)\\D+([\\d.]+)/),a=0,b;'
+             'if(m){a=+m[1];b=+m[2]}else{b=+(t.match(/[\\d.]+/)||[0])[0]}tr.hidden=!(d>a&&d<=b||(a===0&&d>0&&d<=b))})})})</script>')
+    body += '<h2 class="sec" id="fits">Preferred fits: clearance and interference</h2>'
+    body += table(['Size, mm'] + [f'{h}/{s}' for h, s, _ in FITS], fit_rows,
+        caption='Maximum … minimum clearance in µm (1 µm = 0.001 mm) for the hole-basis fits recommended in ISO 286. Positive — clearance, negative — interference. '
+                'A fit with + and − values is a transition fit. Fits: ' + '; '.join(f'{h}/{s} — {t}' for h, s, t in FITS) + '.', wide=True, tid='fits')
+    hcols = [z['c'] for z in I['holes']]; scols = [z['c'] for z in I['shafts']]
+    dev = lambda v: '—' if not v else f'{sg(v[0])}<br>{sg(v[1])}'
+    body += '<h2 class="sec" id="holes">Hole tolerance zones (upper / lower deviation, µm)</h2>'
+    body += table(['Size, mm'] + hcols, [[f'<b>{rng286(*R[k])}</b>'] + [dev(H[c][k]) for c in hcols] for k in range(len(R))],
+        caption='Upper deviation ES (top) and lower deviation EI (bottom) of the hole, µm, per ISO 286-2. Hole size = nominal + deviation.', wide=True, tid='holes')
+    body += '<h2 class="sec" id="shafts">Shaft tolerance zones (upper / lower deviation, µm)</h2>'
+    body += table(['Size, mm'] + scols, [[f'<b>{rng286(*R[k])}</b>'] + [dev(Sh[c][k]) for c in scols] for k in range(len(R))],
+        caption='Upper deviation es (top) and lower deviation ei (bottom) of the shaft, µm, per ISO 286-2. Shaft size = nominal + deviation.', wide=True, tid='shafts')
+    body += '<h2 class="sec" id="it">Standard tolerance grades IT5–IT11, µm</h2>'
+    body += table(['Size, mm'] + [f'IT{z["g"]}' for z in I['it']], [[f'<b>{rng286(*R[k])}</b>'] + [f(z['v'][k], 1) if z['v'][k] is not None else '—' for z in I['it']] for k in range(len(R))],
+        caption='Width of the tolerance zone, µm, per ISO 286-1 (the same for holes and shafts).', tid='it')
+    art = ('<h2>How to read a fit</h2>\n'
+        '<p>A fit such as <b>H7/g6</b> pairs a hole tolerance zone (capital letter) with a shaft zone (small letter). The letter sets the position of the zone relative to the nominal size, the number is the tolerance grade IT. In the hole-basis system the hole is H (lower deviation 0) and the shaft letter chooses the fit.</p>\n'
+        '<div class="formula">maximum clearance = ES − ei\nminimum clearance = EI − es   (negative = interference)</div>\n'
+        '<p>Example, Ø25 H7/g6: hole +21 / 0 µm, shaft −7 / −20 µm → clearance from 21 − (−20) = <b>41 µm</b> down to 0 − (−7) = <b>7 µm</b>. The shaft always slides.</p>\n'
+        '<h2>Which fit to choose</h2>\n'
+        '<ul><li><b>H11/c11, H9/d9</b> — loose and free running: hinges, levers, parts that must turn in dirt or heat.</li>\n'
+        '<li><b>H8/f7</b> — close running: plain bearings at moderate speed.</li>\n'
+        '<li><b>H7/g6</b> — sliding: guided parts, pins, gears that slide on a shaft.</li>\n'
+        '<li><b>H7/h6</b> — locational clearance: assembled by hand, accurate location.</li>\n'
+        '<li><b>H7/k6, H7/n6</b> — transition: hubs, gears and pulleys that should not wobble, assembled with a mallet or a light press.</li>\n'
+        '<li><b>H7/p6, H7/s6</b> — interference: bushings and hubs that transmit torque, pressed or shrunk on.</li></ul>\n'
+        '<h2>Cost of a tight tolerance</h2>\n'
+        '<p>Every grade tighter costs machining time: IT6 usually needs grinding or fine boring, IT7 fine turning or reaming, IT9–IT11 a normal turning or drilling pass. Choose the loosest fit that still works — InCost shows the deviations for any class a…zc / A…ZC up to 500 mm and keeps them next to the price of the part.</p>')
+    faqs = [('What is the tolerance of H7 for a 25 mm hole?', 'Ø25 H7 = 25.000 … 25.021 mm: upper deviation +21 µm, lower deviation 0.'),
+            ('What is an H7/g6 fit?', 'A sliding clearance fit. For Ø25 the clearance is 7 … 41 µm: the shaft moves freely with very little play.'),
+            ('Is H7/k6 a press fit?', 'No, it is a transition fit: for Ø25 it ranges from 19 µm clearance to 15 µm interference. Parts go together with a light press or a mallet.'),
+            ('What does h6 mean?', 'A shaft zone whose upper deviation is 0 and the width is grade IT6 — for Ø25 the shaft is 24.987 … 25.000 mm.'),
+            ('What is the H7 tolerance for 50 mm?', 'Ø50 belongs to the range 40–50 mm: H7 = +25 / 0 µm, so the hole is 50.000 … 50.025 mm.')]
+    return page('iso-286-fits-chart.html', 'ISO 286 Fits Chart', 'ISO 286 Fits and Tolerances Chart: Hole and Shaft Deviations',
+        'Clearance and interference of the preferred fits (H7/g6, H7/h6, H7/k6, H7/p6 and more), hole and shaft tolerance zones and IT grades for sizes up to 500 mm, in micrometres.',
+        body, faqs, 'ISO 286 fits and tolerances chart up to 500 mm: H7/g6, H7/h6, H7/k6, H7/n6, H7/p6 clearance and interference, hole and shaft deviations (H7 = +21/0 µm at 25 mm), IT5–IT11 grades.',
+        'ISO 286 Fits & Tolerances Chart — H7/g6, H7/h6, H7/k6, H7/p6 up to 500 mm | InCost', 'chart-iso286', art)
+
 CHARTS += [('metric-thread-chart.html', 'Metric Thread Chart', 'Pitch, minor diameter, tap drill, stress area, M2–M48'),
            ('tap-drill-chart.html', 'Tap Drill Size Chart', 'Metric coarse and fine, UNC and UNF'),
            ('clearance-hole-chart.html', 'Clearance Hole Chart', 'ISO 273 fine, medium, coarse; counterbores; inch'),
@@ -376,11 +438,12 @@ CHARTS += [('metric-thread-chart.html', 'Metric Thread Chart', 'Pitch, minor dia
            ('iso-2768-tolerance-chart.html', 'ISO 2768 Tolerance Chart', 'General tolerances f, m, c, v and H, K, L'),
            ('ball-bearing-size-chart.html', 'Ball Bearing Size Chart', '6000, 6200, 6300 series dimensions'),
            ('steel-grade-equivalents.html', 'Steel Grade Equivalents', 'EN, AISI/ASTM and GOST cross-reference'),
-           ('angle-steel-weight-chart.html', 'Equal Angle Weight Chart', 'EN 10056-1 angles: kg/m and lb/ft')]
+           ('angle-steel-weight-chart.html', 'Equal Angle Weight Chart', 'EN 10056-1 angles: kg/m and lb/ft'),
+           ('iso-286-fits-chart.html', 'ISO 286 Fits Chart', 'H7/g6, H7/h6, H7/k6, H7/p6: deviations up to 500 mm')]
 
 if __name__ == '__main__':
     out = {}
-    for fn in (p_threads, p_tapdrill, p_clear, p_gauge, p_2768, p_bearings, p_steel, p_angle):
+    for fn in (p_threads, p_tapdrill, p_clear, p_gauge, p_2768, p_bearings, p_steel, p_angle, p_iso286):
         h = fn(); name = re.search(r'<link rel="canonical" href="https://incost.app/([^"]+)"', h).group(1); out[name] = h
     for n, h in out.items(): open(os.path.join(ROOT, n), 'w', encoding='utf-8').write(h)
     print('written', list(out))
